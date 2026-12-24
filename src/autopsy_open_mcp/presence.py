@@ -11,7 +11,9 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,16 @@ FRESH = 8.0
 
 def sessions_dir() -> Path:
     return Path.home() / ".autopsy-open-mcp" / "sessions"
+
+
+def _patiently(action: Callable[[], Any]) -> Any:
+    """Windows refuses access while the window, the server or an antivirus has the file open: try for 0.2 s."""
+    for _ in range(40):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(0.005)
+    return action()
 
 
 @dataclass(frozen=True)
@@ -60,7 +72,7 @@ class Presence:
             if not self._stop.is_set():
                 temporary = self._path.with_suffix(".tmp")
                 temporary.write_text(json.dumps(self._state), encoding="utf-8")
-                os.replace(temporary, self._path)
+                _patiently(lambda: os.replace(temporary, self._path))
 
     async def middleware(self, ctx: Any, call_next: Any) -> Any:
         """Seen by the MCP server for each message from the AI."""
@@ -85,7 +97,7 @@ def live_sessions() -> list[Session]:
             if age > 3600:
                 path.unlink()  # left behind by a server that was killed
             elif age <= FRESH:
-                s = json.loads(path.read_text(encoding="utf-8"))
+                s = json.loads(_patiently(partial(path.read_text, encoding="utf-8")))
                 found.append(Session(s["client"], s["name"], s["connected"], s["tool"], s["tool_time"]))
         except (OSError, ValueError, KeyError):
             continue

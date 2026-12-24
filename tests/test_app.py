@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import tkinter as tk
 import tomllib
@@ -200,6 +201,26 @@ def test_session_is_live_only_while_the_ai_is_connected(home, workspace):
     for path in presence.sessions_dir().glob("*.json"):
         os.utime(path, (time.time() - 60,) * 2)
     assert presence.live_sessions() == []
+
+
+def test_lamp_does_not_flicker_while_the_status_is_written(home):
+    seen, stop = [], threading.Event()
+
+    def look():
+        while not stop.is_set():
+            seen.append([s.last_tool for s in presence.live_sessions()])
+            time.sleep(0.001)
+
+    with presence.Presence("codex") as status:
+        reader = threading.Thread(target=look)
+        reader.start()
+        for number in range(400):
+            status._state["tool"] = str(number)
+            status._write()
+            assert json.loads(status._path.read_text(encoding="utf-8"))["tool"] == str(number)
+        stop.set()
+        reader.join()
+    assert len(seen) > 20 and all(len(s) == 1 for s in seen)
 
 
 @pytest.fixture
