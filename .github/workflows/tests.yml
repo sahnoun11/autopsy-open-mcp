@@ -17,6 +17,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.14"]
+        include:  # the Mac app is built with this version
+          - { os: macos-latest, python: "3.13" }
+          - { os: macos-15-intel, python: "3.13" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,3 +32,10 @@ jobs:
         if: runner.os != 'Linux'
       - run: xvfb-run -a python -m pytest -q
         if: runner.os == 'Linux'
+      - name: Show where a test hung
+        if: failure()
+        shell: bash
+        run: |
+          if [ -s hang-report.txt ]; then
+            echo "::error title=Test hung::$(head -c 3500 hang-report.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          fi

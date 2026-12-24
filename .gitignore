@@ -26,3 +26,4 @@ audit-*.jsonl
 # Local client settings can contain private paths
 .mcp.json
 .vscode/
+hang-report.txt

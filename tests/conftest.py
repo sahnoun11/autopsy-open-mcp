@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import faulthandler
 import hashlib
 import os
 import sqlite3
@@ -13,6 +14,7 @@ from fat_image import build
 from autopsy_open_mcp.config import Config
 from autopsy_open_mcp.content import XOR_HEADER, XOR_TABLE
 
+HANG_REPORT = Path("hang-report.txt")
 TABLES = """
 tsk_db_info: schema_ver, tsk_ver, schema_minor_ver
 tsk_objects: obj_id, par_obj_id, type
@@ -226,6 +228,20 @@ def config(workspace: Path) -> Config:
     return Config(
         cases_dirs=[workspace], use_recent=False, export_dir=workspace / "export", audit_dir=workspace / "audit"
     )
+
+
+def pytest_runtest_logstart(nodeid, location):
+    """On GitHub, stop a test that hangs and write down where, instead of waiting for the job's time limit."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        HANG_REPORT.write_text(f"{nodeid}\n", encoding="utf-8")
+        report = HANG_REPORT.open("a", encoding="utf-8")
+        faulthandler.dump_traceback_later(float(os.environ.get("HANG_SECONDS", "100")), exit=True, file=report)
+
+
+def pytest_sessionfinish():
+    if os.environ.get("GITHUB_ACTIONS"):
+        faulthandler.cancel_dump_traceback_later()
+        HANG_REPORT.unlink(missing_ok=True)
 
 
 def pytest_terminal_summary(terminalreporter):
