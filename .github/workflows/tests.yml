@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
         python: ["3.11", "3.14"]
-        include:  # the Mac app is built with this version
+        include:  # the Mac app is built with this version; Apple Silicon machines are often all in use
           - { os: macos-latest, python: "3.13" }
           - { os: macos-15-intel, python: "3.13" }
     steps:

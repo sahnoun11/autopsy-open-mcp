@@ -20,7 +20,7 @@ you work with one open case on Windows. This project covers other situations:
 | | Official (4.23) | autopsy-open-mcp |
 |---|---|---|
 | Autopsy must be open with the case loaded | yes | no |
-| Platforms | Windows | Windows; Linux and macOS intended (see [status](#status-and-limits)) |
+| Platforms | Windows | Windows, Linux and macOS (see [status](#status-and-limits)) |
 | Transport | stdio | stdio, or local HTTP with a token |
 | Check a list of IOCs in one call | no dedicated tool | `ioc_sweep` |
 | Recompute file hashes from the evidence | no dedicated tool | `verify_file_hash` |
