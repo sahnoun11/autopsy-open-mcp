@@ -1,0 +1,151 @@
+# Builds the desktop app for every system. Run it by hand (Actions tab) to try the packages, or push a tag such as
+# v0.2.0 to also create a draft release with them.
+name: packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ".[ewf,dev]" pyinstaller
+      - run: python -m PyInstaller packaging/autopsy-open-mcp.spec
+      - run: python packaging/smoke_test.py dist/autopsy-open-mcp.exe
+      - run: mv dist/autopsy-open-mcp.exe dist/autopsy-open-mcp-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, label: apple-silicon }
+          - { os: macos-15-intel, label: intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ".[ewf,dev]" pyinstaller
+      - run: python -m PyInstaller packaging/autopsy-open-mcp.spec
+      - run: python packaging/smoke_test.py "dist/Autopsy Open MCP.app/Contents/MacOS/autopsy-open-mcp"
+      - name: Make the disk image
+        run: |
+          mkdir image
+          cp -R "dist/Autopsy Open MCP.app" image/
+          ln -s /Applications image/Applications
+          hdiutil create -volname "Autopsy Open MCP" -srcfolder image -format UDZO \
+            "dist/autopsy-open-mcp-macos-${{ matrix.label }}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos-${{ matrix.label }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # Built on an old system (glibc 2.28) so that the result also runs on older distributions
+  linux-program:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: amd64, image: manylinux_2_28_x86_64 }
+          - { os: ubuntu-24.04-arm, arch: arm64, image: manylinux_2_28_aarch64 }
+    runs-on: ${{ matrix.os }}
+    container: quay.io/pypa/${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with a Python that includes Tk
+        run: |
+          /opt/python/cp313-cp313/bin/python -m pip install uv
+          uv=/opt/python/cp313-cp313/bin/uv
+          $uv venv --managed-python --python 3.13 /tmp/venv
+          $uv pip install --python /tmp/venv/bin/python ".[ewf,dev]" pyinstaller
+          /tmp/venv/bin/python -m PyInstaller packaging/autopsy-open-mcp.spec
+          /tmp/venv/bin/python packaging/smoke_test.py dist/autopsy-open-mcp/autopsy-open-mcp
+          tar -C dist -czf program.tar.gz autopsy-open-mcp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-program-${{ matrix.arch }}
+          path: program.tar.gz
+          if-no-files-found: error
+
+  linux-packages:
+    needs: linux-program
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: amd64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-program-${{ matrix.arch }}
+      - run: |
+          mkdir dist
+          tar -C dist -xzf program.tar.gz
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          bash packaging/linux/build.sh ${{ matrix.arch }}
+      - name: Install and start on several distributions
+        run: |
+          check='autopsy-open-mcp --version && { autopsy-open-mcp doctor || true; } | tee /tmp/o
+                 grep -q "pytsk3: *installed" /tmp/o && grep -q "pyewf: *installed" /tmp/o
+                 autopsy-open-mcp stdio < /dev/null'
+          for image in debian:11 debian:12 ubuntu:22.04 ubuntu:24.04; do
+            echo "== $image"
+            docker run --rm -v "$PWD/dist:/d:ro" "$image" bash -ec \
+              "apt-get update -q >/dev/null; apt-get install -qy /d/*.deb >/dev/null; $check"
+          done
+          for image in rockylinux:8 rockylinux:9 fedora:latest; do
+            echo "== $image"
+            docker run --rm -v "$PWD/dist:/d:ro" "$image" bash -ec "dnf install -qy /d/*.rpm >/dev/null; $check"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux-packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: files
+          merge-multiple: true
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd files
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes ./*

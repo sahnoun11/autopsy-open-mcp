@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Autopsy Open MCP
+Comment=Connect AI apps to Autopsy forensic cases
+Exec=/opt/autopsy-open-mcp/autopsy-open-mcp app
+Icon=autopsy-open-mcp
+Terminal=false
+Categories=Utility;Security;

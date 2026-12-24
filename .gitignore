@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Never commit evidence, cases or audit logs
+*.aut
+*.db
+*.db-journal
+*.dd
+*.img
+*.raw
+*.001
+*.[eE]01
+*.vmdk
+*.vhd
+*.vhdx
+*.evidence
+audit-*.jsonl
+
+# Local client settings can contain private paths
+.mcp.json
+.vscode/
