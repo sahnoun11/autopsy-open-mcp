@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from pathlib import Path
 
@@ -225,3 +226,14 @@ def config(workspace: Path) -> Config:
     return Config(
         cases_dirs=[workspace], use_recent=False, export_dir=workspace / "export", audit_dir=workspace / "audit"
     )
+
+
+def pytest_terminal_summary(terminalreporter):
+    """On GitHub, show each failure on the run's page, where everybody can read it without signing in."""
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    for kind in ("failed", "error"):
+        for report in terminalreporter.stats.get(kind, []):
+            text = f"{report.nodeid}\n{report.longreprtext[-1500:]}"
+            text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            terminalreporter.write_line(f"::error title=Test failed::{text}")

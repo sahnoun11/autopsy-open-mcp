@@ -1,4 +1,4 @@
-<img src="src/autopsy_open_mcp/assets/logo.png" width="110" align="right" alt="Dog with a magnifying glass">
+![autopsy-open-mcp: read-only access to Autopsy cases for AI assistants](docs/banner.webp)
 
 # autopsy-open-mcp
 
