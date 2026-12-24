@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -46,7 +47,22 @@ async def check(program: str, root: Path) -> None:
             print(f"{case}: file content matches its hash")
 
 
+def check_window(program: str, home: Path) -> None:
+    """Open the real window, in an empty home folder, and test a connection from it."""
+    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+        print("Window: not checked, there is no screen")
+        return
+    home.mkdir()
+    environment = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
+    result = subprocess.run([program, "app", "--check"], env=environment, timeout=110)
+    if result.returncode:
+        raise SystemExit("FAILED: the window did not work")
+    print("Window: opens, tests a connection and closes")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        asyncio.run(asyncio.wait_for(check(str(Path(sys.argv[1]).resolve()), Path(folder).resolve()), 120))
+        executable, workspace = str(Path(sys.argv[1]).resolve()), Path(folder).resolve()
+        asyncio.run(asyncio.wait_for(check(executable, workspace), 120))
+        check_window(executable, workspace / "home")
     print("OK")

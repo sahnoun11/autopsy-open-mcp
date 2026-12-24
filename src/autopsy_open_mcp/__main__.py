@@ -70,7 +70,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="autopsy-open-mcp", description=__doc__)
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("app", help="open the desktop app to connect an AI")
+    window = commands.add_parser("app", help="open the desktop app to connect an AI")
+    window.add_argument("--check", action="store_true", help="open the window for a few seconds to test it, then close")
     stdio = commands.add_parser("stdio", help="run over stdin/stdout (default, used by AI clients)")
     stdio.add_argument("--client", default="", help="which AI app started this, shown in the desktop app")
     http = commands.add_parser("http", help="run as a local HTTP server at /mcp")
@@ -90,7 +91,7 @@ def main() -> int:
     if args.command == "app" or (args.command is None and frozen()):  # a double-click on the exe
         from .app import run
 
-        return run()
+        return run(check=getattr(args, "check", False))
 
     if args.command in ("connect", "disconnect"):
         client = next(c for c in CLIENTS if c.id == args.ai)

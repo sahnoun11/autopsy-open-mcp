@@ -223,19 +223,46 @@ def test_lamp_does_not_flicker_while_the_status_is_written(home):
     assert len(seen) > 20 and all(len(s) == 1 for s in seen)
 
 
-@pytest.fixture
-def window(home):
-    (home / ".codex").mkdir()
+@pytest.fixture(scope="module")
+def root():
+    """One main window for all tests, like the app: on a Mac, Tk is not reliable after its first one is destroyed."""
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
         pytest.skip("no display")
     try:
-        root = tk.Tk()
+        window = tk.Tk()
     except tk.TclError:  # on Windows, an antivirus can briefly lock Tk's own files
         time.sleep(1)
-        root = tk.Tk()
-    root.withdraw()
+        window = tk.Tk()
+    window.withdraw()
+    yield window
+    window.destroy()
+
+
+@pytest.fixture
+def window(home, root):
+    (home / ".codex").mkdir()
     yield desktop.App(root)
-    root.destroy()
+    for job in root.tk.splitlist(root.tk.call("after", "info")):
+        root.after_cancel(job)
+    for child in root.winfo_children():
+        child.destroy()
+
+
+def press_and_wait(window, row, seconds=60):
+    """Press the button and run the window's real main loop until the work is done."""
+    limit = time.monotonic() + seconds
+
+    def look():
+        if row.busy and time.monotonic() < limit:
+            window.root.after(50, look)
+        else:
+            window.root.quit()
+
+    row.button.invoke()
+    assert row.busy
+    window.root.after(50, look)
+    window.root.mainloop()
+    assert not row.busy
 
 
 def test_window_connect_and_disconnect(window, monkeypatch):
@@ -243,16 +270,7 @@ def test_window_connect_and_disconnect(window, monkeypatch):
     (row,) = window.rows
     assert row.lamp.colour == window.main_lamp.colour == desktop.GREY
 
-    def press_and_wait():
-        row.button.invoke()
-        assert row.busy
-        limit = time.time() + 60
-        while row.busy and time.time() < limit:
-            window.root.update()
-            time.sleep(0.05)
-        window.root.update()
-
-    press_and_wait()
+    press_and_wait(window, row)
     assert row.problem == "" and row.added and clients.is_added(row.client)
     assert window.main_lamp.colour == desktop.AMBER
 
@@ -260,7 +278,7 @@ def test_window_connect_and_disconnect(window, monkeypatch):
     assert window.main_lamp.colour == row.lamp.colour == desktop.GREEN
     assert window.headline.cget("text") == "Connected: OpenAI Codex"
 
-    press_and_wait()
+    press_and_wait(window, row)
     assert not row.added and not clients.is_added(row.client)
 
 
@@ -268,12 +286,7 @@ def test_window_shows_problems(window, monkeypatch):
     monkeypatch.setattr(desktop.messagebox, "askokcancel", lambda *_, **__: True)
     monkeypatch.setattr(clients, "server_command", lambda _: ["this-program-does-not-exist"])
     (row,) = window.rows
-    row.button.invoke()
-    limit = time.time() + 30
-    while row.busy and time.time() < limit:
-        window.root.update()
-        time.sleep(0.05)
-    window.root.update()
+    press_and_wait(window, row)
     assert row.lamp.colour == desktop.RED and not clients.is_added(row.client)
 
 

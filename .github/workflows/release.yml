@@ -106,7 +106,8 @@ jobs:
           mkdir dist
           tar -C dist -xzf program.tar.gz
           sudo apt-get update
-          sudo apt-get install -y rpm
+          sudo apt-get install -y rpm xvfb
+          HOME="$(mktemp -d)" timeout 120 xvfb-run -a dist/autopsy-open-mcp/autopsy-open-mcp app --check
           bash packaging/linux/build.sh ${{ matrix.arch }}
       - name: Install and start on several distributions
         run: |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import queue
@@ -323,7 +324,30 @@ class App:
         self.green = set(names)
 
 
-def run() -> int:
+def check_window(root: tk.Tk, app: App) -> Callable[[], int]:
+    """Use the open window for a few seconds: show a long error, then test a connection. Changes no settings."""
+    if not app.rows:
+        app.rows.append(Row(app, clients.CLIENTS[0]))
+    row, started, outcome = app.rows[0], time.monotonic(), []
+
+    def test_connection() -> None:
+        row.problem = ""
+        command = clients.server_command(row.client.id, install=False)
+        row._run(lambda: outcome.append(asyncio.run(asyncio.wait_for(clients.self_test(command), 60))))
+        root.after(500, wait)
+
+    def wait() -> None:
+        if row.busy and time.monotonic() - started < 80:
+            root.after(200, wait)
+        else:
+            root.after(1500, root.destroy)
+
+    row.problem = "It did not work: " + "a long explanation " * 15
+    root.after(2500, test_connection)
+    return lambda: 0 if outcome else 1
+
+
+def run(check: bool = False) -> int:
     if sys.platform == "win32":
         import ctypes
 
@@ -334,6 +358,7 @@ def run() -> int:
     root = tk.Tk()
     scale = root.winfo_fpixels("1i") / 96
     root.geometry(f"{int(700 * scale)}x{int(660 * scale)}")
-    App(root)
+    app = App(root)
+    result = check_window(root, app) if check else lambda: 0
     root.mainloop()
-    return 0
+    return result()
